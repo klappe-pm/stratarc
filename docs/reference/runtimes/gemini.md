@@ -28,6 +28,7 @@ This page is the reference for what Stratarc writes into the Gemini CLI target, 
 | `PreToolUse` | `BeforeTool` |
 | `PostToolUse` | `AfterTool` |
 | `SessionStart` | `SessionStart` |
+| `SessionEnd` | `SessionEnd` |
 | `Stop` | `AfterAgent` |
 | `UserPromptSubmit` | `BeforeAgent` |
 

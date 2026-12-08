@@ -24,6 +24,6 @@ The target for each runtime is set in `stratarc.toml`; see [Configuration](../co
 | skills | `skills/` | `skills/` | `skills/` | not deployed | `skill/` | `skills/` |
 | commands | `commands/` | `prompts/` | `commands/` | not deployed | `commands/` | not deployed |
 | agents | `agents/` | `agents/` | `agents/` | not deployed | `agents/` | not deployed |
-| MCP servers | not rendered, see below | `config.toml` | `settings.json` | not rendered | `opencode.jsonc` | not rendered |
+| MCP servers | not rendered, see below | `config.toml` | `settings.json` | `mcp.json` | `opencode.jsonc` | not rendered |
 
-Claude Code keeps user-level MCP servers in `~/.claude.json`, outside its configuration directory, and the MCP configuration of Cursor and Antigravity CLI is not rendered yet, so a sync names those servers in its output instead of writing them. Antigravity CLI also receives the default model, written to the `model` key of `settings.json` from `runtime_settings.agy`. A source adapter decides its own column.
+Claude Code keeps user-level MCP servers in `~/.claude.json`, outside its configuration directory, and the MCP configuration of Antigravity CLI is not rendered yet, so a sync names the servers it selects in its output instead of writing them. Antigravity CLI also receives the default model, written to the `model` key of `settings.json` from `runtime_settings.agy`. A source adapter decides its own column.

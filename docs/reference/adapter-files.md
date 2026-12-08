@@ -33,7 +33,7 @@ The function writes what the runtime needs and returns one human-readable line p
 
 Helpers in `stratarc.adapters._common` copy a file while keeping the executable bit, mirror a directory without deleting extra files by default, and rewrite the Claude hook path prefix for a runtime. The shipped adapters are the reference for format work.
 
-## Owned_outputs
+## Owned Outputs
 
 ```python
 def owned_outputs(source: Path, target: Path) -> list[OwnedDir]:
@@ -41,7 +41,7 @@ def owned_outputs(source: Path, target: Path) -> list[OwnedDir]:
 
 Returns the target directories the adapter owns and the names it puts in them, computed the same way `sync` computes them. `OwnedDir(kind, path, names)` takes a label such as `"command"`, the absolute directory and the set of file names (or, for per-item directories such as skills, directory names). `check` reports anything else in an owned directory as an orphan when the deploy ledger records that an earlier write run put it there, and `prune` deletes it; anything else there is unmanaged, reported and left in place. Every write run records the names this function returns that exist on disk. A function that returns `[]` owns nothing, and `check` then reports nothing about the runtime's directories.
 
-## Optional: External_inventory
+## Optional: External Inventory
 
 An adapter may also define `external_inventory(target)` returning a list of `Item` records describing what the runtime holds that the source does not own: MCP servers, plugins, skills, foreign hook groups. `check` and `prune` use it to report items as declared, undeclared or returned against `components.json`. See `stratarc/adapters/_inventory.py` for the record type.
 

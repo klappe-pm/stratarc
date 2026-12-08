@@ -32,7 +32,7 @@ RUNTIME = {
     "target": ".acme-agent",
     "hook_registry": None,
     "hook_events": ["PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop",
-                    "UserPromptSubmit", "SessionStart", "SubagentStart", "SubagentStop"],
+                    "UserPromptSubmit", "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop"],
 }
 
 
@@ -62,7 +62,7 @@ def owned_outputs(source, target):
 
 ## Declare the Hook Events
 
-`hook_events` lists every canonical event your adapter handles, and a deliberate drop counts. A sync refuses to run a runtime that is missing an event your `hooks/hooks.json` registers, so list all eight even if you drop some.
+`hook_events` lists every canonical event your adapter handles, and a deliberate drop counts. A sync refuses to run a runtime that is missing an event your `hooks/hooks.json` registers, so list all nine even if you drop some.
 
 ## Keep It Honest
 

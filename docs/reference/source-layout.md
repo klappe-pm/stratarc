@@ -32,7 +32,7 @@ The paths above are the layout `stratarc init` writes, named by the `[layout]` t
 
 Each directory the template creates holds a `README.md` describing the files that belong in it. A `README.md` is documentation and is never treated as a rule, command or agent.
 
-## Permissions.json
+## `permissions.json`
 
 | key | meaning |
 | --- | --- |
@@ -49,7 +49,7 @@ Each directory the template creates holds a `README.md` describing the files tha
 | `allow`, `deny`, `ask` | rule strings in Claude Code syntax, such as `Read(~/projects/**)`, `Bash(git status)` or `Edit(**/.env)` |
 | `autoMode` | Claude Code's auto-mode guidance block, passed through whole |
 
-## Components.json
+## `components.json`
 
 A `version` of `1`, an optional `runtime_settings` object, and five sections, each a list of entries (or `null`):
 
@@ -65,7 +65,7 @@ Every entry carries `name`, `runtimes` (a list of runtime names), `owner` and `w
 
 `runtime_settings.<runtime>` holds `model`, `subagent_model`, `aliases` (short names to the runtime's model names), `settings` (passed through into the runtime's own settings) and, for OpenCode, `provider`.
 
-## Rules/tiers.json
+## `rules/tiers.json`
 
 ```json
 {

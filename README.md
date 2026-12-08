@@ -53,7 +53,7 @@ Stratarc gives you one place to write it all down. You keep a single source tree
 
 - **Any runtime, one source.** Claude Code, Codex, Gemini CLI, Cursor, OpenCode and Antigravity CLI are all rendered from the same tree; enable the ones you use.
 - **Everything agents read.** Instructions, rules, hooks, skills, commands, subagents and permissions, each translated into the form the runtime expects.
-- **Safe by default.** `diff` and `check` show exactly what would change before `sync` writes anything, and Stratarc only ever touches files it owns.
+- **Safe by default.** `diff` and `check` show exactly what would change before `sync` writes anything, and Stratarc writes only files it owns, merging into shared settings files without touching keys it does not own.
 - **Validated before deploy.** The source root's hook registry and component manifest are checked against the contracts in the bundled JSON Schemas, and the rest against the engine's own rules, before every run writes anything.
 - **Projects too.** Managed project checkouts receive their configuration alongside the user-level runtime directories.
 - **Bring your own runtime.** A runtime Stratarc does not ship with is one Python file in your source root; `stratarc adapter new` writes the starting point, and it is managed like the rest.
@@ -67,10 +67,10 @@ Stratarc needs Python 3.11 or newer. [pipx](https://pipx.pypa.io/) is the easies
 pipx install stratarc
 ```
 
-Or pin a tagged release straight from GitHub, here 0.4.1, the newest release published to PyPI:
+Or pin a tagged release straight from GitHub, here 0.6.0, the newest release published to PyPI:
 
 ```bash
-pipx install git+https://github.com/klappe-pm/stratarc@v0.4.1
+pipx install git+https://github.com/klappe-pm/stratarc@v0.6.0
 ```
 
 The docs on the default branch describe the code there, which can be ahead of the newest release (see Unreleased in the [changelog](CHANGELOG.md)); install from `git+https://github.com/klappe-pm/stratarc` without a tag to match them exactly.
@@ -97,7 +97,7 @@ Preview what a deploy would change. `diff` is read only, so run it as often as y
 cd ~/stratarc-source && stratarc diff
 ```
 
-When the diff looks right, write it out to the enabled runtimes:
+When the diff looks right, write it out to the enabled runtimes that are installed:
 
 ```bash
 cd ~/stratarc-source && stratarc sync
@@ -126,14 +126,30 @@ stratarc-source/
 
 A source root made by Stratarc 0.3 keeps `control-plane.md` at the top and the project overrides in `projects-root/`; the `[layout]` table in `stratarc.toml` says which a root uses.
 
-On `sync`, Stratarc validates the tree, hands it to one adapter per enabled runtime, and each adapter renders the files that runtime expects into its target directory:
+On `sync`, Stratarc validates the tree, hands it to one adapter per enabled runtime, and each adapter renders the files that runtime expects into its target directory.
+
+```mermaid
+flowchart LR
+    source["Source root"] --> validate["Validate against the JSON Schemas and engine rules"]
+    validate --> adapters["One adapter per enabled runtime renders its files"]
+    adapters --> check["diff and check compare, and write nothing"]
+    check --> sync["sync writes each installed runtime's native files"]
+    sync --> claude["Claude Code: ~/.claude"]
+    sync --> codex["Codex: ~/.codex"]
+    sync --> gemini["Gemini CLI: ~/.gemini"]
+    sync --> cursor["Cursor: ~/.cursor"]
+    sync --> opencode["OpenCode: ~/.config/opencode"]
+    sync --> agy["Antigravity CLI: ~/.gemini/antigravity-cli"]
+```
+
+The targets above are the defaults; `stratarc.toml` moves them. The table lists what each runtime receives:
 
 | Runtime | Target | Receives |
 | --- | --- | --- |
 | Claude Code | `~/.claude` | `CLAUDE.md`, `settings.json`, hooks, skills, commands, agents |
 | Codex | `~/.codex` | `AGENTS.md`, `config.toml`, rules, hooks, skills, prompts |
 | Gemini CLI | `~/.gemini` | `GEMINI.md`, `settings.json`, policies, hooks, skills |
-| Cursor | `~/.cursor` | rules, hooks, `hooks.json` |
+| Cursor | `~/.cursor` | rules, hooks, `hooks.json`, `mcp.json` |
 | OpenCode | `~/.config/opencode` | `AGENTS.md`, `opencode.jsonc`, rules, hooks, skills |
 | Antigravity CLI | `~/.gemini/antigravity-cli` | skills, `settings.json` model |
 

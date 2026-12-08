@@ -6,7 +6,7 @@ This tutorial takes you from an empty machine to a first deployment. You install
 
 - Python 3.11 or newer.
 - `pipx`, or a virtual environment you are willing to install into.
-- At least one supported runtime installed and run once, so its directory exists: Claude Code, Codex, Gemini CLI, Cursor or OpenCode.
+- At least one supported runtime installed and run once, so its directory exists: Claude Code, Codex, Gemini CLI, Cursor, OpenCode or Antigravity CLI.
 
 ## Install the Command
 
