@@ -2,7 +2,7 @@
 
 This page documents `stratarc.toml`, the file in a source root that names the enabled runtimes, their target directories, the projects root, the source root's layout and the optional workflow module, together with the environment variables that override them and the JSON Schemas that validate the other files in a source root. The environment variables are also listed in [CLI](cli.md).
 
-## Stratarc.toml
+## `stratarc.toml`
 
 `stratarc init` writes this file at the root of the source root with every key present and commented. A missing file yields the defaults; a malformed one stops the command with a message naming the file.
 
@@ -67,16 +67,17 @@ Everything is read when a command runs, never when the module is imported, so a 
 
 ## The Home Directory
 
-Stratarc keeps machine state, not project state, in `~/.stratarc`: `config.toml` (settings such as `logging`, and `source_root`, the source root `stratarc setup` recorded), `adapters/` (registered adapter manifests), `state/` (including `deployed.json`, the deploy ledger `prune` reads), `backups/` (including `backups/prune/`, a copy of every file `prune` deleted, which `doctor --clean` keeps), `logs/` and `cache/`. Directories are mode 0700 and files 0600. A file written by a newer Stratarc is never rewritten by an older one. `stratarc doctor --clean` removes only old backups and the cache.
+Stratarc keeps machine state, not project state, in `~/.stratarc`: `config.toml` (settings such as `logging`, and `source_root`, the source root `stratarc setup` recorded), `adapters/` (registered adapter manifests), `state/` (including `deployed.json`, the deploy ledger `prune` reads), `backups/` (including `backups/prune/`, a copy of every file `prune` deleted, which `doctor --clean` keeps), `telemetry/` (a dated list of the paths each `prune` run deletes), `logs/` and `cache/`. Directories are mode 0700 and files 0600. A file written by a newer Stratarc is never rewritten by an older one. `stratarc doctor --clean` removes only old backups and the cache.
 
 ## Schemas
 
-Three JSON Schemas ship with the package under `stratarc/data/schema/` and validate the JSON files in a source root.
+Four JSON Schemas ship with the package under `stratarc/data/schema/`. Three validate the JSON files in a source root, and the fourth validates an adapter's manifest.
 
 | schema | validates |
 | --- | --- |
 | `hooks.schema.json` | `hooks/hooks.json`, the hook registry: each canonical event maps to a list of hook groups with an optional tool matcher and command hooks |
 | `permissions.schema.json` | `permissions.json`, the single permission policy every runtime adapter translates |
 | `components.schema.json` | `components.json`, the manifest of external components |
+| `adapter-manifest.schema.json` | an adapter's `manifest.json`, the record of the runtime versions it supports (see [Adapter Files](adapter-files.md)) |
 
 See [Source Layout](source-layout.md) for the keys of `permissions.json` and `components.json`.

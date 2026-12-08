@@ -8,6 +8,15 @@ Every agent runtime wants the same few things in its own words: standing instruc
 
 ## The Stages
 
+```mermaid
+flowchart LR
+    read["Read and validate the source root"] --> reconcile["Reconcile control-plane.md and the rules digest"]
+    reconcile --> stage["Stage one tree per scope"]
+    stage --> render["Adapters render, in dry run for check and diff"]
+    render --> write["Write each target and stamp it"]
+    write --> projects["Deliver the active projects"]
+```
+
 1. Read and validate. Load `stratarc.toml`, resolve the registry of adapters, and run the validator over the source root. A sync stops here on an error.
 2. Reconcile. Refresh `control-plane.md`, the table of which item reaches which scope, and re-embed the rules digest in `AGENTS.md`.
 3. Stage. For each scope, build a staging directory that holds only the items the control plane selects: the instruction file, the selected rules, hooks, skills, commands and agents, the permission policy, and the MCP servers and plugins chosen. The whole output of the user-level scope exists before any of it is deployed.

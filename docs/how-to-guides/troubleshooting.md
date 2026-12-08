@@ -2,7 +2,7 @@
 
 This guide matches a message or a symptom to its fix. Every refusal prints a message id of the form `msg-NNNN` and exits with a status from the exit-code map; look the id up in [Errors](../reference/generated/errors.md) for the full problem and recovery. If your problem is not here, see [Support](../../SUPPORT.md).
 
-## `stratarc doctor` First
+## Start With `stratarc doctor`
 
 ```bash
 stratarc doctor
