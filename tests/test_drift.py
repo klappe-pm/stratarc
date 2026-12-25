@@ -11,10 +11,10 @@ WHEN = datetime.datetime(2026, 10, 27, 9, 0, 0, tzinfo=datetime.timezone.utc)
 
 
 def test_a_missing_surface_is_an_error_and_a_differing_one_is_stale():
-    found = drift.from_surfaces(["verdict: AGENTS.md is missing", "eppal: CLAUDE.md diverges from the master"])
+    found = drift.from_surfaces(["verdict: AGENTS.md is missing", "sample-project: CLAUDE.md diverges from the master"])
     assert [(f.rule, f.severity, f.project, f.path) for f in found] == [
         ("cp-missing", "error", "verdict", "AGENTS.md"),
-        ("cp-stale", "error", "eppal", "CLAUDE.md"),
+        ("cp-stale", "error", "sample-project", "CLAUDE.md"),
     ]
 
 
@@ -23,8 +23,8 @@ def test_the_manifest_lines_map_to_their_rules():
         [
             "guardline: checkout at ~/projects/guardline is not in the manifest",
             "memo: listed as active, no checkout found",
-            "eppal: listed as active but sits under inactive/",
-            "eppal: 2 checkouts, a, b",
+            "sample-project: listed as active but sits under inactive/",
+            "sample-project: 2 checkouts, a, b",
         ]
     )
     assert [(f.rule, f.severity) for f in found] == [

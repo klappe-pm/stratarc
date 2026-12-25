@@ -121,8 +121,8 @@ def finding(rule="cp-stale", project="verdict", path="AGENTS.md"):
 
 def test_a_live_waiver_removes_the_finding_it_names_and_nothing_else():
     waivers = [{"rule": "cp-stale", "project": "verdict", "path": "AGENTS.*", "reason": "hand authored", "expires": "2026-12-01"}]
-    kept = drift.apply_waivers([finding(), finding(project="eppal"), finding(rule="cp-missing")], waivers, TODAY)
-    assert [(f.rule, f.project) for f in kept] == [("cp-stale", "eppal"), ("cp-missing", "verdict")]
+    kept = drift.apply_waivers([finding(), finding(project="sample-project"), finding(rule="cp-missing")], waivers, TODAY)
+    assert [(f.rule, f.project) for f in kept] == [("cp-stale", "sample-project"), ("cp-missing", "verdict")]
 
 
 def test_an_expired_waiver_covers_nothing_and_is_reported():
