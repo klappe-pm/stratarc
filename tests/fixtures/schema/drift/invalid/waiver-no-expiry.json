@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "waivers": [
+    {
+      "rule": "dc-plan-stale",
+      "project": "notes-cli",
+      "path": "docs/*",
+      "reason": "The plan is paused."
+    }
+  ]
+}

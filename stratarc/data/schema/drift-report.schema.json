@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "stratarc-drift/1",
+  "description": "What stratarc drift --format json prints.",
+  "$comment": "A later version may add keys, so a reader ignores the ones it does not know. A change that breaks a reader gets a new schema name.",
+  "type": "object",
+  "required": [
+    "schema",
+    "generatedAt",
+    "stratarcVersion",
+    "definition",
+    "counts",
+    "findings",
+    "waived"
+  ],
+  "properties": {
+    "schema": {
+      "const": "stratarc-drift/1"
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "stratarcVersion": {
+      "type": "string"
+    },
+    "definition": {
+      "type": "object",
+      "required": [
+        "files",
+        "ignored",
+        "tiers"
+      ],
+      "properties": {
+        "files": {
+          "description": "The files the definition was read from, empty when there is none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ignored": {
+          "description": "Older files that are still there and are not read.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tiers": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "error",
+        "warn",
+        "info",
+        "waived"
+      ],
+      "properties": {
+        "error": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "info": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "waived": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "rule",
+          "severity",
+          "project",
+          "path",
+          "message",
+          "hint",
+          "waived"
+        ],
+        "properties": {
+          "id": {
+            "description": "The same for the same drift on every run.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warn",
+              "info"
+            ]
+          },
+          "project": {
+            "description": "Empty for the source root itself.",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "waived": {
+            "const": false
+          }
+        }
+      }
+    },
+    "waived": {
+      "description": "Findings a waiver covers. They are not in findings and do not count.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "rule",
+          "severity",
+          "project",
+          "path",
+          "message",
+          "hint",
+          "waived",
+          "waiver"
+        ],
+        "properties": {
+          "id": {
+            "description": "The same for the same drift on every run.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warn",
+              "info"
+            ]
+          },
+          "project": {
+            "description": "Empty for the source root itself.",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "waived": {
+            "const": true
+          },
+          "waiver": {
+            "type": "object",
+            "required": [
+              "reason",
+              "expires"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "expires": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

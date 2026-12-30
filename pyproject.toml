@@ -49,7 +49,7 @@ packages = ["stratarc"]
 artifacts = ["stratarc/data/**"]
 
 [tool.hatch.build.targets.sdist]
-include = ["stratarc", "tests", "examples", "requirements", "README.md", "LICENSE", "pyproject.toml"]
+include = ["stratarc", "tests", "examples", "requirements", "README.md", "LICENSE", "pyproject.toml", "vendored.json"]
 artifacts = ["stratarc/data/**"]
 
 [tool.pytest.ini_options]

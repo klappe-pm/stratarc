@@ -82,6 +82,32 @@ class TestSwitch:
         changelog.set_enabled(True)
         assert (isolated / ".stratarc" / "config.toml").read_text() == "logging = true\n"
 
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            ("a = 1\n\n[tool]\nlogging = false\n", "a = 1\n\nlogging = true\n[tool]\nlogging = false\n"),
+            ("a = 1\n[tool]\nx = 1\n", "a = 1\nlogging = true\n[tool]\nx = 1\n"),
+            ("[tool]\nx = 1\n", "logging = true\n[tool]\nx = 1\n"),
+            ("  logging = false\n[tool]\nlogging = false\n", "logging = true\n[tool]\nlogging = false\n"),
+        ],
+    )
+    def test_enable_never_writes_into_a_table(self, isolated: Path, before: str, after: str) -> None:
+        config = isolated / ".stratarc" / "config.toml"
+        changelog.ensure_directory(config.parent)
+        config.write_text(before)
+        changelog.set_enabled(True)
+        assert changelog.is_enabled() is True
+        assert config.read_text() == after
+
+    @pytest.mark.parametrize("text", ["a = \n", "a = 1\n  [tool]\nx = 1\n"])
+    def test_a_file_that_cannot_be_changed_safely_is_left_alone(self, isolated: Path, text: str) -> None:
+        config = isolated / ".stratarc" / "config.toml"
+        changelog.ensure_directory(config.parent)
+        config.write_text(text)
+        with pytest.raises(ValueError, match="config.toml"):
+            changelog.set_enabled(True)
+        assert config.read_text() == text
+
     def test_environment_beats_the_file(self, monkeypatch: pytest.MonkeyPatch) -> None:
         changelog.set_enabled(True)
         monkeypatch.setenv("STRATARC_LOG", "0")

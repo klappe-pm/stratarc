@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "tiers": {
+    "warn": {
+      "minItems": 1,
+      "minAgeDays": 0
+    },
+    "decide": {
+      "minItems": 3,
+      "minAgeDays": 2
+    }
+  }
+}

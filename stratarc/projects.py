@@ -1418,12 +1418,16 @@ def _read_settings(settings_path: pathlib.Path, name: str) -> dict:
         raise ProjectRefused(f"{refusal.id}  {refusal.problem} {refusal.recovery}") from error
 
 
-def sync_project(name: str, dry: bool, cp=None) -> list[str]:
-    """Apply one project against lifecycle state read inside the source write lock."""
+def sync_project(name: str, dry: bool, cp=None, *, lock: bool = True) -> list[str]:
+    """Apply one project against lifecycle state read inside the source write lock.
+
+    lock=False is for a check that must leave the source root as it is: the lock is a folder made there. It is refused for a run that writes."""
+    if not lock and not dry:
+        raise ValueError("only a dry run may skip the source write lock")
     try:
         if load_registry(ROOT) is None:
             return _sync_project_unlocked(name, dry, cp)
-        with source_write_lock(ROOT):
+        with source_write_lock(ROOT) if lock else contextlib.nullcontext():
             current = ControlPlane.load(paths.control_plane_file(ROOT))
             if current.status(name) != "active":
                 return [f"skip: {name} is {current.status(name)}, only active projects receive config"]

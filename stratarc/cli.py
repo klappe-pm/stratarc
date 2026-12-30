@@ -380,6 +380,9 @@ def cmd_engine(args: argparse.Namespace, rest: list[str]) -> tuple[int, dict]:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             raw = _call(entry, argv)
         data = {"command": command, "stdout": out.getvalue(), "stderr": err.getvalue()}
+        if command == "drift" and data["stdout"].startswith("{"):
+            # `drift --format json` prints one JSON object; give it as data too, so a caller need not parse JSON inside JSON.
+            data["report"] = json.loads(data["stdout"])
     else:
         raw = _call(entry, argv)
         data = {"command": command}

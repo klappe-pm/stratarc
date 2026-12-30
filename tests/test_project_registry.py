@@ -1,11 +1,13 @@
 """Canonical lifecycle compatibility checks."""
 
+import datetime
 import json
 from pathlib import Path
 
 import pytest
 
-from stratarc import projects, projects_new, reconcile
+from conftest import tree_snapshot
+from stratarc import drift, paths, projects, projects_new, reconcile
 from stratarc.control_plane import ControlPlane
 from stratarc.project_registry import ProjectRecord, RegistryError, load_locations, load_registry
 
@@ -304,3 +306,73 @@ def test_registry_check_and_verify_accept_rootless_canonical_members_and_support
     monkeypatch.setattr(projects, "PROJECTS_SRC", config)
     monkeypatch.setenv("STRATARC_PROJECTS_DIR", str(base))
     assert projects.verify(ControlPlane.load(plane)) == []
+
+
+def test_new_project_registry_write_refuses_a_link_put_in_its_place(tmp_path, monkeypatch):
+    # Reading already refuses a linked registry, so the link arrives between the read and the write.
+    root = tmp_path / "source"
+    (root / "projects" / "roots").mkdir(parents=True)
+    registry(root, [entry("alpha", "active")], revision=1)
+    file = root / "projects" / "registry.json"
+    real = tmp_path / "elsewhere.json"
+    real.write_bytes(file.read_bytes())
+    check = projects_new.validate_registry_candidate
+
+    def swap_in_a_link(*args):
+        body = check(*args)
+        file.unlink()
+        file.symlink_to(real)
+        return body
+
+    monkeypatch.setattr(projects_new, "validate_registry_candidate", swap_in_a_link)
+    before = real.read_bytes()
+    with pytest.raises(OSError):
+        projects_new.add_registry_project(root, "beta", None, True)
+    assert file.is_symlink() and file.readlink() == real
+    assert real.read_bytes() == before
+    assert sorted(p.name for p in file.parent.iterdir() if not p.name.startswith(".control-plane")) == ["registry.json", "roots"]
+
+
+def test_new_project_registry_write_stands_when_only_the_folder_sync_fails(tmp_path, monkeypatch):
+    # The new file is already in place when the folder is synced, so a failed folder sync is not
+    # reported as a failed registration.
+    from stratarc import _safe_files
+
+    root = tmp_path / "source"
+    (root / "projects" / "roots").mkdir(parents=True)
+    registry(root, [entry("alpha", "active")], revision=1)
+    monkeypatch.setattr(_safe_files, "_sync_folder", lambda *_: False)
+    assert projects_new.add_registry_project(root, "beta", None, True) == ["projects/registry.json: register beta as active"]
+    data = json.loads((root / "projects" / "registry.json").read_text(encoding="utf-8"))
+    assert [row["id"] for row in data["projects"]] == ["alpha", "beta"]
+
+
+def test_a_drift_check_neither_takes_the_source_lock_nor_is_stopped_by_one(tmp_path, monkeypatch):
+    root = tmp_path / "source"
+    (root / "projects" / "roots").mkdir(parents=True)
+    registry(root, [entry("alpha", "active")])
+    (root / "control-plane.md").write_text("| project | status | tier | template | origin |\n|---|---|---|---|---|\n| alpha | active | normal | base | - |\n", encoding="utf-8")
+    monkeypatch.setattr(projects, "ROOT", root)
+    monkeypatch.setattr(projects, "source_write_lock", lambda _root: pytest.fail("a check took the source write lock"))
+    monkeypatch.setattr(projects, "_sync_project_unlocked", lambda name, dry, cp=None: [f"{name} dry={dry}"])
+    assert projects.sync_project("alpha", True, lock=False) == ["alpha dry=True"]
+    with pytest.raises(ValueError, match="dry run"):
+        projects.sync_project("alpha", False, lock=False)
+
+
+def test_drift_leaves_a_registered_source_root_as_it_was_and_works_while_it_is_locked(tmp_path, monkeypatch):
+    root = tmp_path / "source"
+    (root / "projects" / "roots" / "alpha").mkdir(parents=True)
+    (root / "stratarc.toml").write_text("", encoding="utf-8")
+    (root / "AGENTS.md").write_text("# Source\n", encoding="utf-8")
+    registry(root, [entry("alpha", "active")])
+    paths.control_plane_file(root).write_text("| project | status | tier | template | origin |\n|---|---|---|---|---|\n| alpha | active | normal | base | - |\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(projects, "source_write_lock", lambda _root: pytest.fail("a check took the source write lock"))
+    today = datetime.date(2026, 12, 26)
+    free = drift.gather(root, today)
+    lock = root / "projects" / "roots" / ".control-plane-write-lock"
+    lock.mkdir()
+    before = tree_snapshot(root)
+    assert drift.gather(root, today) == free
+    assert tree_snapshot(root) == before
