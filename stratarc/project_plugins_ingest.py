@@ -49,12 +49,12 @@ import json
 import os
 import pathlib
 import re
-import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
 
 from stratarc import paths
+from stratarc._safe_files import write_atomic
 from stratarc.adapters import _components
 from stratarc.components import _check_entry, known_runtimes, validate
 from stratarc.control_plane import ControlPlane, set_cell
@@ -410,18 +410,6 @@ def _append_entries(text: str, entries: list[dict]) -> str:
     return text[:start] + "[\n" + rendered + "\n" + indent + "]" + text[end + 1 :]
 
 
-def _write_atomically(path: pathlib.Path, text: str) -> None:
-    """Replace *path* with *text* or leave it untouched, keeping its permission bits."""
-    temporary = path.with_name(path.name + ".ingest-tmp")
-    try:
-        temporary.write_text(text, encoding="utf-8")
-        temporary.chmod(stat.S_IMODE(path.stat().st_mode))
-        temporary.replace(path)
-    except OSError:
-        temporary.unlink(missing_ok=True)
-        raise
-
-
 def declare(root: pathlib.Path, plan: Plan, today: datetime.date | None = None) -> list[str]:
     """Write one components.json entry per candidate; one announcement line per project.
 
@@ -453,7 +441,7 @@ def declare(root: pathlib.Path, plan: Plan, today: datetime.date | None = None) 
         if introduced:
             raise ValueError("components.json would be invalid after ingestion; nothing written: " + "; ".join(introduced))
         try:
-            _write_atomically(path, updated)
+            write_atomic(path, updated, mode="keep")
         except OSError as error:
             raise ValueError(f"components.json could not be written; nothing written: {error}") from error
         lines += [

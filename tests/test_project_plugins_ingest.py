@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from stratarc import _safe_files
 from stratarc import project_plugins_ingest as ingest
 from stratarc import sync
 from stratarc.components import validate
@@ -434,14 +435,31 @@ class TestFailClosed:
         plan = fixture.scan()
         before = fixture.source_bytes()
 
-        def refuse(self: Path, target: Path) -> Path:
+        def refuse(*args: object, **kwargs: object) -> None:
             raise OSError("disk full")
 
-        monkeypatch.setattr(Path, "replace", refuse)
+        # The write's last step is the rename inside the vendored atomic write.
+        monkeypatch.setattr(_safe_files.os, "rename", refuse)
         with pytest.raises(ValueError, match="nothing written"):
             ingest.declare(fixture.root, plan, TODAY)
         monkeypatch.undo()
         assert fixture.source_bytes() == before
+        assert sorted(path.name for path in fixture.root.iterdir()) == ["components.json", "control-plane.md", "projects-root"]
+
+    def test_a_linked_components_json_is_refused_and_left_as_it_was(self, fixture: Fixture) -> None:
+        fixture.enable("alpha", {"plug@m": True})
+        manifest = fixture.root / "components.json"
+        real = fixture.base / "linked-components.json"
+        real.write_bytes(manifest.read_bytes())
+        manifest.unlink()
+        manifest.symlink_to(real)
+        plan = fixture.scan()
+        assert plan.candidates, "the scan reads through the link, so only the write can refuse it"
+        before = real.read_bytes()
+        with pytest.raises(ValueError, match="nothing written"):
+            ingest.declare(fixture.root, plan, TODAY)
+        assert manifest.is_symlink() and manifest.readlink() == real
+        assert real.read_bytes() == before
         assert sorted(path.name for path in fixture.root.iterdir()) == ["components.json", "control-plane.md", "projects-root"]
 
     def test_opt_in_reports_every_cell_it_cannot_set_and_sets_the_rest(self, tmp_path: Path) -> None:

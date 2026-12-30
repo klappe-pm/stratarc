@@ -24,11 +24,10 @@ The file is `<home>/.stratarc/state/deployed.json`:
 from __future__ import annotations
 
 import json
-import os
 import pathlib
-import tempfile
 from typing import Iterable
 
+from stratarc._safe_files import write_atomic
 from stratarc.paths import home
 
 SCHEMA_VERSION = 1
@@ -62,15 +61,9 @@ def _save(ledger: dict[str, set[str]]) -> None:
         "schema_version": SCHEMA_VERSION,
         "runtimes": {name: sorted(paths) for name, paths in sorted(ledger.items()) if paths},
     }
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".deployed-", suffix=".json")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(document, indent=2) + "\n")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-    except BaseException:
-        pathlib.Path(tmp).unlink(missing_ok=True)
-        raise
+    # The ledger lives in the home, where a dotfile manager may have linked it: write the file
+    # the link leads to and keep the link, so a linked ledger does not stop sync or prune.
+    write_atomic(path, json.dumps(document, indent=2) + "\n", mode="private", links="resolve")
 
 
 def produced_paths(owned_dirs: Iterable) -> set[str]:

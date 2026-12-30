@@ -62,7 +62,7 @@ With `--json` a command prints exactly one object on standard output and exits w
 }
 ```
 
-`ok` is true and `error` is null on success, and `data` then holds the command's result. For `sync`, `check`, `diff`, `prune`, `reconcile`, `validate`, `projects`, `gen-rules-digest`, `components`, `drift` and `workflows`, `data` holds `command`, `exit`, `stdout` and `stderr` whenever the command ran, whatever its status; a refusal before it runs, such as `msg-1001`, leaves `data` null. `exit` is the status stratarc exits with, after the drift mapping under [Exit Statuses](#exit-statuses), so `stratarc --json check` on a drifted deployment reports `"exit": 6`. Without `--json`, a refusal prints one line headed by its message id, one line of recovery and a link to the message's entry in [Errors](generated/errors.md) to standard error.
+`ok` is true and `error` is null on success, and `data` then holds the command's result. For `sync`, `check`, `diff`, `prune`, `reconcile`, `validate`, `projects`, `gen-rules-digest`, `components`, `drift` and `workflows`, `data` holds `command`, `exit`, `stdout` and `stderr` whenever the command ran, whatever its status; a refusal before it runs, such as `msg-1001`, leaves `data` null. `stratarc --json drift --format json` also puts the drift report in `data.report`. `exit` is the status stratarc exits with, after the drift mapping under [Exit Statuses](#exit-statuses), so `stratarc --json check` on a drifted deployment reports `"exit": 6`. Without `--json`, a refusal prints one line headed by its message id, one line of recovery and a link to the message's entry in [Errors](generated/errors.md) to standard error.
 
 ## Mistyped Commands and Arguments
 
@@ -82,6 +82,50 @@ An unknown command is refused with `msg-1010`, which names the closest command w
 | 130 | interrupted |
 
 A command that reports drift (`check`, `reconcile --check`, `projects --check`, `projects --verify`, `gen-rules-digest --check`, `drift`) exits 6 where its module returns 1.
+
+## The Drift Report
+
+`stratarc drift --format json` prints one object, described by `stratarc/data/schema/drift-report.schema.json`:
+
+| key | holds |
+| --- | --- |
+| `schema` | `stratarc-drift/1`. A later version may add keys; a change that breaks a reader gets a new name |
+| `generatedAt`, `stratarcVersion` | when it ran and which release ran |
+| `definition` | the files the definition was read from, older files that are there and not read, and the tiers |
+| `counts` | findings per severity, and how many are waived |
+| `findings` | each with a stable `id`, `rule`, `severity`, `project`, `path`, `message`, `hint` and `waived: false` |
+| `waived` | the findings a waiver covers, with its reason and expiry date. They do not count toward the exit status |
+
+The `id` is the same for the same drift on every run, and does not change with its severity, so a program that keeps the first day it saw an id knows how long the drift has lasted. A report without a `schema` key comes from a release that is too old for this format.
+
+`stratarc drift rules --format json` lists every rule with its meaning, the severities it reports by itself and what the definition sets.
+
+## The Drift Definition
+
+`drift.json` sits beside the control plane file in the source root and says what counts as drift. Every key but `schemaVersion` is optional:
+
+```json
+{
+  "schemaVersion": 1,
+  "rules": { "dc-plan-stale": "off", "cp-unregistered": "error" },
+  "waivers": [
+    { "rule": "cp-stale", "project": "notes-cli", "path": "docs/*", "reason": "Being rewritten.", "expires": "2027-01-31" }
+  ],
+  "tiers": {
+    "warn": { "minItems": 1, "minAgeDays": 0 },
+    "decide": { "minItems": 3, "minAgeDays": 2 },
+    "block": { "minItems": 6, "minAgeDays": 7 }
+  }
+}
+```
+
+- `rules` sets a rule to `error`, `warn`, `info` or `off`. A rule left out keeps its own severity.
+- `waivers` excuse a rule's findings through their expiry date, for one project or path pattern when given. An expired waiver covers nothing and is itself a finding.
+- `tiers` are checked and reported, not applied: they are for a program that watches drift over time.
+
+`stratarc drift check` checks the file and names each entry that is wrong, and `stratarc drift check FILE` checks another file before it takes its place. Both exit 2 when something is wrong. A report with a definition that is wrong also exits 2 and reports nothing, so a mistake never reads as no drift.
+
+Without `drift.json`, the waivers come from `drift-waivers.json` beside the control plane file and the tiers from `workbench/control-plane/drift-policy.json`, as before. Once `drift.json` is there neither is read, and the report lists them under `definition.ignored`. `stratarc drift --repo` has no source root, so it uses no definition.
 
 ## Environment Variables
 

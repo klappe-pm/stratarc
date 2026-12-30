@@ -7,7 +7,7 @@ This page describes how the runtime assets under `stratarc/data/` are packaged a
 | path | contents |
 | --- | --- |
 | `stratarc/data/templates/source-root/` | the tree `stratarc init` copies into a new source root |
-| `stratarc/data/schema/` | `hooks.schema.json`, `permissions.schema.json`, `components.schema.json` and `adapter-manifest.schema.json`, with a README describing each |
+| `stratarc/data/schema/` | `hooks.schema.json`, `permissions.schema.json`, `components.schema.json`, `drift.schema.json`, `drift-report.schema.json` and `adapter-manifest.schema.json`, with a README describing each |
 | `stratarc/data/hooks/` | the OpenCode hook plugin, the empty default hook registry, the list of retired hook names, and `lib/`: the token-shaped value detector, a logging helper and the public-target reader |
 
 ## How Code Reaches an Asset

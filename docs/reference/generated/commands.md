@@ -311,7 +311,7 @@ examples:
 report where checkouts differ from what the control plane delivers.
 
 ```text
-usage: stratarc drift [-h] [--format {text,json}] [--report] [--here] [--staged] [--repo] [--source] [--root PATH] {explain} ...
+usage: stratarc drift [-h] [--format {text,json}] [--report] [--here] [--staged] [--repo] [--source] [--root PATH] {explain,rules,check} ...
 
 options:
   -h, --help            show this help message and exit
@@ -338,6 +338,8 @@ examples:
   stratarc drift --report
   stratarc drift --here
   stratarc drift explain docs/guide/AGENTS.md
+  stratarc drift rules
+  stratarc drift check
 ```
 
 ## `workflows`

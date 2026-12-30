@@ -1,4 +1,4 @@
-"""The JSON Schemas for hooks.json, permissions.json and components.json."""
+"""The JSON Schemas for hooks.json, permissions.json, components.json and drift.json."""
 
 from __future__ import annotations
 
@@ -10,13 +10,14 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-SCHEMAS = ("hooks", "permissions", "components")
+SCHEMAS = ("hooks", "permissions", "components", "drift")
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "schema"
 REFERENCE_ENV = "STRATARC_SCHEMA_REFERENCE_DIR"
 REFERENCE_FILES = {
     "hooks": Path("hooks") / "hooks.json",
     "permissions": Path("permissions.json"),
     "components": Path("components.json"),
+    "drift": Path("drift.json"),
 }
 
 

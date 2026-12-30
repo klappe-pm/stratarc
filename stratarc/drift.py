@@ -8,7 +8,7 @@
 - skill drift: a project skill file missing, changed or extra;
 - the reference graph (`source-graph check`): dangling references inside the source root.
 
-Every finding carries a stable rule id so a waiver can name it. The command never changes a checkout or the source root; it only reads, and with `--report` it writes one Markdown file under the state home.
+Every finding carries a stable rule id so a waiver can name it. What counts as drift is set in `drift.json` beside the control plane file: a rule can be off or carry another severity, and a waiver excuses a finding until a date (see `stratarc.drift_definition`). `stratarc drift rules` lists every rule and `stratarc drift check` checks the definition. The command never changes a checkout or the source root; it only reads, and with `--report` it writes one Markdown file under the state home.
 
 Exit codes: 0 clean, 1 drift at error level (the command line maps it to 6, as for `check`), 2 usage error.
 """
@@ -19,37 +19,23 @@ import argparse
 import dataclasses
 import datetime
 import fnmatch
+import hashlib
 import json
 import pathlib
 import subprocess
 import sys
 
-from stratarc import changelog, drift_levels, drift_records, paths
+from stratarc import __version__, changelog, drift_definition, drift_levels, drift_records, paths
 
 PROG = "stratarc drift"
-SEVERITIES = ("error", "warn", "info")
+SEVERITIES = drift_definition.SEVERITIES
+REPORT_SCHEMA = "stratarc-drift/1"
+RULES_SCHEMA = "stratarc-drift-rules/1"
+CHECK_SCHEMA = "stratarc-drift-check/1"
 
-# Rule ids from the drift design that this phase can report. cp-layout covers the two manifest against tree findings the design folds into other ids.
-RULES = {
-    "cp-missing": "a file the control plane delivers is absent from the checkout",
-    "cp-stale": "a delivered file differs from what a sync would write now",
-    "cp-unregistered": "a checkout under the projects root that no manifest row claims",
-    "cp-layout": "a checkout under the wrong status folder, or more than one checkout for a project",
-    "lv-undeclared-nested": "an instruction file below the checkout root that the project root does not declare",
-    "lv-surface-split": "sibling surfaces in a nested folder that differ where one should be a copy of the other",
-    "lv-fact-conflict": "a nested file and an ancestor give different commands for the same job",
-    "lv-restated": "a nested file repeats a paragraph of an ancestor word for word",
-    "lv-dead-reference": "a link or path in an instruction file that does not resolve",
-    "dc-pointer-dangling": "a .pointer file whose target is missing, or that names no path or more than one",
-    "dc-dated-reference": "an instruction file, hook or script cites a dated file name that a pointer already names",
-    "dc-superseded-cited": "a record marked superseded is still cited as current by an instruction file",
-    "dc-supersede-unpaired": "record A supersedes B but B does not name A, or the reverse",
-    "dc-two-homes": "the same plan or decision sits in the project root and in the checkout with different content",
-    "dc-plan-stale": "a plan with status INPRG or REVIEW that has not been revised for a set number of days",
-    "dc-waiver": "a drift waiver that has expired or is missing its rule, reason or expiry date",
-    "in-dangling": "a reference inside the source root that does not resolve",
-    "in-retired-name": "text naming a retired rule",
-}
+RULES = {rule: meaning for rule, (meaning, _own) in drift_definition.RULES.items()}
+# Rules that report at most one finding per file, in words that change while the drift stays the same, such as an age in days. Their id leaves the words out.
+ONE_PER_FILE = ("dc-plan-stale", "dc-pointer-dangling")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -67,6 +53,11 @@ class Finding:
 
     def record(self) -> dict:
         return dataclasses.asdict(self)
+
+    def id(self) -> str:
+        """The same for the same drift on every run, so a reader can tell how long it has been there. The severity is left out, because a definition may change it."""
+        words = "" if self.rule in ONE_PER_FILE else self.message
+        return hashlib.sha256(json.dumps([self.rule, self.project, self.path, words]).encode("utf-8")).hexdigest()[:16]
 
 
 def _split(line: str) -> tuple[str, str]:
@@ -127,16 +118,11 @@ def from_levels(project: str, items: list[dict]) -> list[Finding]:
     return [Finding(i["rule"], i["severity"], project, i["path"], i["message"], i["hint"]) for i in items]
 
 
-def load_waivers(root: pathlib.Path) -> list[dict]:
-    """The waivers in drift-waivers.json beside the control plane file, or none."""
-    file = paths.control_plane_file(root).parent / "drift-waivers.json"
-    if not file.is_file():
-        return []
-    return list(json.loads(file.read_text(encoding="utf-8")).get("waivers", []))
+load_waivers = drift_definition.load_waivers
 
 
-def apply_waivers(found: list[Finding], waivers: list[dict], today: datetime.date) -> list[Finding]:
-    """Drop the findings a live waiver covers. An expired or incomplete waiver covers nothing and is itself a finding.
+def split_waived(found: list[Finding], waivers: list[dict], today: datetime.date) -> tuple[list[Finding], list[tuple[Finding, dict]]]:
+    """The findings no live waiver covers, and each covered one with its waiver. An expired or incomplete waiver covers nothing and is itself a finding.
 
     A waiver names a rule and may narrow it by project and by a path pattern; it must carry a reason and an expiry date.
     """
@@ -156,10 +142,43 @@ def apply_waivers(found: list[Finding], waivers: list[dict], today: datetime.dat
             continue
         live.append(waiver)
 
-    def waived(f: Finding) -> bool:
-        return any(w["rule"] == f.rule and w.get("project", f.project) == f.project and fnmatch.fnmatch(f.path, w.get("path", "*")) for w in live)
+    def covering(f: Finding) -> dict | None:
+        return next((w for w in live if w["rule"] == f.rule and w.get("project", f.project) == f.project and fnmatch.fnmatch(f.path, w.get("path", "*"))), None)
 
-    return [f for f in found if not waived(f)] + notes
+    kept: list[Finding] = []
+    waived: list[tuple[Finding, dict]] = []
+    for finding in found:
+        waiver = covering(finding)
+        if waiver is None:
+            kept.append(finding)
+        else:
+            waived.append((finding, waiver))
+    return kept + notes, waived
+
+
+def apply_waivers(found: list[Finding], waivers: list[dict], today: datetime.date) -> list[Finding]:
+    """The findings no live waiver covers, with a finding for each waiver that is expired or incomplete."""
+    return split_waived(found, waivers, today)[0]
+
+
+def apply_rules(found: list[Finding], rules: dict[str, str]) -> list[Finding]:
+    """Drop the findings of a rule set to off, and give those of a rule set to a severity that severity."""
+    return [dataclasses.replace(f, severity=rules.get(f.rule, f.severity)) for f in found if rules.get(f.rule) != drift_definition.OFF]
+
+
+class Findings(list):
+    """The findings that count, with the waived ones and the waiver of each beside them."""
+
+    waived: list[tuple[Finding, dict]] = []
+
+
+def settle(found: list[Finding], definition: drift_definition.Definition, today: datetime.date) -> Findings:
+    """What the definition makes of the raw findings."""
+    kept, waived = split_waived(dedupe(apply_rules(found, definition.rules)), definition.waivers, today)
+    # Once more, for the findings about the waivers themselves.
+    settled = Findings(dedupe(apply_rules(kept, definition.rules)))
+    settled.waived = waived
+    return settled
 
 
 def from_graph(findings: list[dict]) -> list[Finding]:
@@ -171,13 +190,18 @@ def from_graph(findings: list[dict]) -> list[Finding]:
     return found
 
 
-def collect(root: pathlib.Path, today: datetime.date | None = None) -> list[Finding]:
-    """Run every check against the source root and return the findings. Writes nothing to a checkout."""
+def collect(root: pathlib.Path, today: datetime.date | None = None) -> Findings:
+    """Run every check against the source root and return the findings that count under its definition. Writes nothing to a checkout."""
+    today = today or datetime.date.today()
+    return settle(gather(root, today), drift_definition.load(root), today)
+
+
+def gather(root: pathlib.Path, today: datetime.date) -> list[Finding]:
+    """Every check's findings, before the definition is applied."""
     from stratarc import projects, source_graph
     from stratarc.control_plane import ControlPlane
     from stratarc.staging import cleanup_all
 
-    today = today or datetime.date.today()
     projects.configure_root(root)
     projects.load_renderer_extensions()
     cp = ControlPlane.load(paths.control_plane_file(root))
@@ -188,10 +212,18 @@ def collect(root: pathlib.Path, today: datetime.date | None = None) -> list[Find
         found += from_surfaces(divergent)
         skills, _notes = projects.skill_drift(cp)
         found += from_skills(skills)
-        names = cp.projects() if cp.rows else sorted(p.name for p in projects.PROJECTS_SRC.iterdir() if p.is_dir())
+        config_dir = projects.PROJECTS_SRC
+        if cp.rows:
+            names = cp.projects()
+        elif config_dir.is_dir():
+            names = sorted(p.name for p in config_dir.iterdir() if p.is_dir())
+        else:
+            names = []
+            folder = config_dir.name
+            found.append(Finding("cp-layout", "info", "", folder, f"the source root has no {folder} folder, so no project was checked", "add a folder there for each project, or check that this is the source root you meant"))
         for name in names:
             try:
-                found += from_delivery(name, projects.sync_project(name, True, cp if cp.rows else None))
+                found += from_delivery(name, projects.sync_project(name, True, cp if cp.rows else None, lock=False))
             except projects.ProjectRefused as error:
                 found.append(Finding("cp-layout", "error", name, "", str(error), "resolve the refusal, then rerun"))
     finally:
@@ -206,7 +238,29 @@ def collect(root: pathlib.Path, today: datetime.date | None = None) -> list[Find
             found += from_levels(name, drift_records.check(checkout, paths.project_config_dir(root) / name, today))
     found += from_levels("", drift_records.check(root, None, today))
     found += from_graph(source_graph.build_graph(root).check(live=False))
-    return dedupe(apply_waivers(found, load_waivers(root), today))
+    return found
+
+
+def record(finding: Finding, waiver: dict | None = None) -> dict:
+    """One finding as the report holds it."""
+    entry = {"id": finding.id(), **finding.record(), "waived": waiver is not None}
+    if waiver is not None:
+        entry["waiver"] = {"reason": waiver["reason"], "expires": str(waiver["expires"])}
+    return entry
+
+
+def report(found: list[Finding], definition: drift_definition.Definition, when: datetime.datetime) -> dict:
+    """The JSON report, described by data/schema/drift-report.schema.json."""
+    waived = getattr(found, "waived", [])
+    return {
+        "schema": REPORT_SCHEMA,
+        "generatedAt": when.isoformat(timespec="seconds"),
+        "stratarcVersion": __version__,
+        "definition": {"files": definition.files, "ignored": definition.ignored, "tiers": definition.tiers},
+        "counts": {**{level: sum(f.severity == level for f in found) for level in SEVERITIES}, "waived": len(waived)},
+        "findings": [record(f) for f in found],
+        "waived": [record(f, w) for f, w in waived],
+    }
 
 
 def dedupe(found: list[Finding]) -> list[Finding]:
@@ -273,6 +327,9 @@ def session_line(root: pathlib.Path, start: pathlib.Path) -> str:
         return ""
     config_dir = paths.project_config_dir(root) / checkout.name
     key = fingerprint(checkout, config_dir)
+    rules = drift_definition.load(root).rules
+    if rules:
+        key += "|rules:" + json.dumps(rules, sort_keys=True)
     cache_file = report_dir() / "session-cache.json"
     try:
         cache = json.loads(cache_file.read_text(encoding="utf-8"))
@@ -283,8 +340,8 @@ def session_line(root: pathlib.Path, start: pathlib.Path) -> str:
         line = entry["line"]
     else:
         nested, copies = declared(config_dir)
-        items = drift_levels.check(checkout, nested, copies)
-        errors = sum(i["severity"] == "error" for i in items)
+        items = apply_rules(from_levels(checkout.name, drift_levels.check(checkout, nested, copies)), rules)
+        errors = sum(i.severity == "error" for i in items)
         line = f"{PROG}: {len(items)} drift findings ({errors} at error level) in {checkout.name}, run stratarc drift explain <path>" if items else ""
         cache[str(checkout)] = {"key": key, "line": line}
         try:
@@ -309,7 +366,7 @@ def staged_findings(root: pathlib.Path, start: pathlib.Path) -> list[Finding]:
     nested, copies = declared(config_dir)
     staged = staged_paths(checkout)
     items = drift_levels.check(checkout, nested, copies) + drift_records.check(checkout, config_dir)
-    return dedupe(apply_waivers(from_levels(checkout.name, [i for i in items if i["path"] in staged]), load_waivers(root), datetime.date.today()))
+    return settle(from_levels(checkout.name, [i for i in items if i["path"] in staged]), drift_definition.load(root), datetime.date.today())
 
 
 def repo_findings(start: pathlib.Path) -> list[Finding]:
@@ -326,14 +383,14 @@ def source_findings(root: pathlib.Path) -> list[Finding]:
     from stratarc import source_graph
 
     found = from_levels("", drift_records.check(root)) + from_graph(source_graph.build_graph(root).check(live=False))
-    return dedupe(apply_waivers(found, load_waivers(root), datetime.date.today()))
+    return settle(found, drift_definition.load(root), datetime.date.today())
 
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog=PROG,
         description="Report where a checkout's agent files differ from what the control plane delivers, and where the source root's references break. Reads only; it never changes a checkout or the source root.",
-        epilog="examples:\n  stratarc drift\n  stratarc drift --format json\n  stratarc drift --report\n  stratarc drift --here\n  stratarc drift explain docs/guide/AGENTS.md",
+        epilog="examples:\n  stratarc drift\n  stratarc drift --format json\n  stratarc drift --report\n  stratarc drift --here\n  stratarc drift explain docs/guide/AGENTS.md\n  stratarc drift rules\n  stratarc drift check",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("--format", choices=("text", "json"), default="text", help="output format (default: text)")
@@ -346,7 +403,39 @@ def build_parser() -> argparse.ArgumentParser:
     modes = ap.add_subparsers(dest="mode")
     explain = modes.add_parser("explain", help="list every instruction file that applies to a path, with conflicts marked")
     explain.add_argument("path", help="a file or folder inside a checkout")
+    modes.add_parser("rules", help="list every drift rule with its meaning, its own severity and what the definition sets")
+    check = modes.add_parser("check", help="check the drift definition and name each entry that is wrong, exit 2 when one is")
+    check.add_argument("file", nargs="?", help="a definition file to check in place of the source root's own")
     return ap
+
+
+def print_rules(root: pathlib.Path, as_json: bool) -> int:
+    settings = drift_definition.load(root).rules
+    if as_json:
+        rules = [{"id": rule, "meaning": meaning, "severities": list(own), "setting": settings.get(rule)} for rule, (meaning, own) in drift_definition.RULES.items()]
+        print(json.dumps({"schema": RULES_SCHEMA, "settings": [*SEVERITIES, drift_definition.OFF], "rules": rules}, indent=1))
+        return 0
+    for rule, (meaning, own) in drift_definition.RULES.items():
+        level = f"{settings[rule]} (set)" if rule in settings else "/".join(own)
+        print(f"{rule:<22} {level:<16} {meaning}")
+    return 0
+
+
+def print_check(root: pathlib.Path, file: str | None, as_json: bool) -> int:
+    path = pathlib.Path(file).expanduser() if file else drift_definition.definition_file(root)
+    if file is None and not path.is_file():
+        problems = []
+        summary = f"no {path.name}, so the rules keep their own severities"
+    else:
+        _document, problems = drift_definition.read(path)
+        summary = f"{path.name} is valid" if not problems else f"{path.name} has {len(problems)} problems"
+    if as_json:
+        print(json.dumps({"schema": CHECK_SCHEMA, "ok": not problems, "file": path.name, "problems": [{"at": at, "message": message} for at, message in problems]}, indent=1))
+    else:
+        for at, message in problems:
+            print(f"error {at}: {message}")
+        print(f"{PROG}: {summary}")
+    return 2 if problems else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -357,6 +446,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f.line())
         return 1 if any(f.severity == "error" for f in found) else 0
     root = paths.source_root(pathlib.Path(args.root) if args.root else None)
+    if args.mode == "check":
+        return print_check(root, args.file, args.format == "json")
+    try:
+        return _run(args, root)
+    except drift_definition.DefinitionError as error:
+        if args.here:
+            # A session start never fails; it says what to run.
+            print(f"{PROG}: the drift definition is not valid, run stratarc drift check")
+            return 0
+        print(f"{PROG}: {error}", file=sys.stderr)
+        return 2
+
+
+def _run(args: argparse.Namespace, root: pathlib.Path) -> int:
+    if args.mode == "rules":
+        return print_rules(root, args.format == "json")
     if args.source:
         found = source_findings(root)
         for f in found:
@@ -384,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
     when = datetime.datetime.now().astimezone()
     found = collect(root)
     if args.format == "json":
-        print(json.dumps({"findings": [f.record() for f in found]}, indent=1))
+        print(json.dumps(report(found, drift_definition.load(root), when), indent=1))
     else:
         for f in found:
             print(f.line())

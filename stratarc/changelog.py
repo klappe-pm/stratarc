@@ -34,6 +34,7 @@ from importlib.resources import as_file
 from pathlib import Path
 
 from stratarc import paths
+from stratarc.adapters._text import set_top_level, split_top_level
 from stratarc.resources import data_dir
 
 SCHEMA_VERSION = 1
@@ -180,22 +181,28 @@ def is_enabled(explicit: bool | None = None) -> bool:
 
 
 def set_enabled(on: bool) -> Path:
-    """Write `logging = true|false` to config.toml, keeping every other line. Returns the file."""
+    """Write the top-level `logging = true|false` to config.toml, keeping everything else. Returns the file.
+
+    A `logging` key inside a table belongs to that table and is left alone. The new text is read back before
+    it is saved, and a file it cannot change safely is left as it was with a ValueError.
+    """
     ensure_directory(state_home())
     path = config_path()
-    line = f"logging = {'true' if on else 'false'}"
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
-    for index, existing in enumerate(lines):
-        if re.match(r"\s*logging\s*=", existing):
-            lines[index] = line
-            break
-    else:
-        lines.append(line)
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = ""
+    head, tail = split_top_level(text)
+    head = re.sub(r"(?m)^[ \t]+(?=logging[ \t]*=)", "", head)
+    updated = set_top_level(head + tail, "logging", "true" if on else "false")
+    try:
+        unchanged = tomllib.loads(updated) == {**tomllib.loads(text), "logging": on}
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"{path} is not valid TOML, so logging was not changed: {error}") from error
+    if not unchanged:
+        raise ValueError(f"{path} could not be changed safely. Set logging by hand, above the first table")
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temporary.write_text(updated, encoding="utf-8")
     temporary.replace(path)
     with contextlib.suppress(OSError):
         path.chmod(0o600)

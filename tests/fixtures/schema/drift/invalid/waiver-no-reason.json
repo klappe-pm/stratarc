@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "waivers": [
+    {
+      "rule": "dc-plan-stale",
+      "project": "notes-cli",
+      "path": "docs/*",
+      "expires": "2027-01-31"
+    }
+  ]
+}

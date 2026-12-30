@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "dc-plan-stale": "off",
+    "cp-unregistered": "error"
+  },
+  "waivers": [
+    {
+      "rule": "dc-plan-stale",
+      "project": "notes-cli",
+      "path": "docs/*",
+      "reason": "The plan is paused.",
+      "expires": "2027-01-31"
+    }
+  ],
+  "tiers": {
+    "warn": {
+      "minItems": 1,
+      "minAgeDays": 0
+    },
+    "decide": {
+      "minItems": 3,
+      "minAgeDays": 2
+    },
+    "block": {
+      "minItems": 6,
+      "minAgeDays": 7
+    }
+  }
+}

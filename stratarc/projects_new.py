@@ -22,9 +22,9 @@ import os
 import pathlib
 import re
 import sys
-import tempfile
 
 from stratarc import paths
+from stratarc._safe_files import write_atomic
 from stratarc.control_plane import ControlPlane, _cells, _option_id
 from stratarc.project_registry import ProjectRecord, RegistryError, registry_document, load_registry, load_locations, registry_revision, source_write_lock, validate_registry_candidate
 from stratarc.public_targets import PublicTargetsUnreadable, is_public_checkout, load_public_targets
@@ -493,23 +493,7 @@ def add_registry_project(root: pathlib.Path, name: str, remote: str | None, appl
             data["projects"].append({"id": name, "name": name, "state": "active", "repository": remote})
             data["revision"] += 1
             body = validate_registry_candidate(root, data)
-            temporary: pathlib.Path | None = None
-            try:
-                with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, prefix=".registry-", delete=False) as stream:
-                    temporary = pathlib.Path(stream.name)
-                    stream.write(body)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, path)
-                temporary = None
-                directory_fd = os.open(path.parent, os.O_RDONLY)
-                try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
+            write_atomic(path, body, mode="private")
     return [f"projects/registry.json: register {name} as active"]
 
 

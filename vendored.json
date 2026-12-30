@@ -1,0 +1,19 @@
+{
+  "about": "Files copied unchanged from separately maintained MIT licensed components. Do not edit a copy here: tests/test_vendored.py fails when a copy no longer matches the hash recorded below. To update one, copy the new release over it and record its version, commit and hash.",
+  "components": [
+    {
+      "name": "safe-files",
+      "version": "0.2.1",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "commit": "d2dd67dffed92a84fbbf520552db8a39e52f3999e41c2175887e45ca5d545247",
+      "files": [
+        {
+          "from": "src/python/safe_files.py",
+          "to": "stratarc/_safe_files.py",
+          "sha256": "d6b06720c5b688ad32f40e902e77b820f51b37251ac5bd8fcca31889fd0e185a"
+        }
+      ]
+    }
+  ]
+}

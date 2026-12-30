@@ -4,6 +4,28 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-30
+
+### Added
+
+- `drift.json`, beside the control plane file, says what counts as drift in one place: the severity of each rule or `off`, the waivers, and the tiers for a program that watches drift. `drift-waivers.json` is still read when `drift.json` is absent.
+- `stratarc drift rules` lists every drift rule with its meaning and setting, and `stratarc drift check [FILE]` checks a definition and names each entry that is wrong.
+- `stratarc drift --format json` is a versioned report, `stratarc-drift/1`, with a schema in the package: when it ran, the release, the definition used, counts, a stable id per finding and the waived findings. `findings` keeps its place and its keys. `stratarc --json drift --format json` also gives it as `data.report`.
+
+### Changed
+
+- Three files are now replaced through one vendored atomic write, `stratarc/_safe_files.py` (safe-files 0.2.1, MIT licensed, copied unchanged and recorded with its hash in `vendored.json`): the deploy ledger, `projects/registry.json` when `stratarc projects --new` registers a project, and `components.json` when plugins are declared. Each write is now synced to disk before it takes the old file's place. The file modes are unchanged.
+- A deploy ledger that is a symbolic link, as a dotfile manager may make it, keeps its link: the file it leads to is written, still with mode 0600. It used to be replaced by a regular file. A ledger link that leads to no file is refused, and the sync or prune that records it stops with an error.
+- A symbolic link at `projects/registry.json` or `components.json` is refused and left as it is, instead of being replaced by a regular file. Reading the registry already refused a link.
+- `components.json` keeps its owner and group as well as its mode. When the old file belongs to another user, or to a group the current user is not in, the write now fails and nothing is written; it used to succeed and leave a file owned by the current user.
+- A failed sync of the `projects/` folder after the registry is replaced no longer reports the registration as failed, because the new file is already in place.
+
+### Fixed
+
+- `stratarc drift` no longer stops with msg-1008 when the source root has no projects folder. It reports that no project was checked.
+- `stratarc drift` no longer takes the source write lock. With a project registry it made and removed the lock folder in the source root for each project, so a check could refuse a save made at the same moment, a check stopped part way left the source locked, and a held lock was reported as drift in every project.
+- Switching the change log on or off writes the top-level `logging` key of `config.toml`. It used to change the first `logging` line it found, even inside a table, or add the key at the end of the file, where it became part of the last table and logging stayed off. The new text is read back before it is saved, and a file that cannot be changed safely is left as it was.
+
 ### Documentation
 
 - Record Claude Code 2.1.328 compatibility using scratch-rendered real policy, an invalid-setting control and synthetic MCP discovery. Rendering is unchanged; live hook, enforcement, plugin and model behavior remain unverified. Document the release's Code Mode prompt-hook boundary and other runtime behavior changes.
